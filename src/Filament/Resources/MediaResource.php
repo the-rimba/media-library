@@ -23,7 +23,7 @@ class MediaResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-photo';
 
-    public static function mediaFormFields(): array
+    public static function mediaFormFields(array $allowedKinds = ['image', 'video']): array
     {
         return [
             Textarea::make('caption')->required()->maxLength(1000)->columnSpanFull(),
@@ -33,7 +33,10 @@ class MediaResource extends Resource
                 ->disk(config('rimba-media-library.disk', 'public'))
                 ->directory(config('rimba-media-library.directory', 'rimba-media'))
                 ->visibility('public')
-                ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime', 'video/ogg'])
+                ->acceptedFileTypes(array_values(array_filter(
+                    ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime', 'video/ogg'],
+                    fn (string $mime): bool => in_array(strtok($mime, '/'), $allowedKinds, true),
+                )))
                 ->maxSize(config('rimba-media-library.max_upload_kb', 51200))
                 ->preserveFilenames(false)
                 ->columnSpanFull(),

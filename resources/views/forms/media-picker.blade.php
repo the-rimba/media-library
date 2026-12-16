@@ -1,8 +1,8 @@
 @php
+    $allowedKinds = $getAllowedKinds();
     $pickerKey = hash('sha256', $getLivewire()->getId().':'.$getStatePath());
     $modalId = 'rimba-media-picker-'.$pickerKey;
-    $selected = \Rimba\MediaLibrary\Filament\Resources\MediaResource::getEloquentQuery()->find($getState());
-    $selected = ($selected && \Rimba\MediaLibrary\Filament\Resources\MediaResource::canView($selected)) ? $selected : null;
+    $selected = app(\Rimba\MediaLibrary\Services\MediaResolver::class)->resolve($getState(), $allowedKinds);
 @endphp
 <x-dynamic-component :component="$getFieldWrapperView()" :field="$field">
     <div
@@ -23,8 +23,8 @@
                 <x-filament::button type="button" icon="heroicon-o-photo">Choose media</x-filament::button>
             </x-slot>
             <x-slot name="heading">Media library</x-slot>
-            <x-slot name="description">Search captions, select existing media, or add a new image/video.</x-slot>
-            @livewire('rimba-media-picker', ['pickerKey' => $pickerKey], key('rimba-media-picker-'.$pickerKey))
+            <x-slot name="description">Search captions and select approved media of the permitted type(s).</x-slot>
+            @livewire('rimba-media-picker', ['pickerKey' => $pickerKey, 'allowedKinds' => $allowedKinds], key('rimba-media-picker-'.$pickerKey))
         </x-filament::modal>
         <div x-show="selectedId" x-cloak class="rounded-lg border p-2 text-sm">
             <template x-if="media && media.id === selectedId && media.kind === 'image'">

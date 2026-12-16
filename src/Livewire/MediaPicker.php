@@ -13,10 +13,12 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Contracts\View\View;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Rimba\MediaLibrary\Filament\Resources\MediaResource;
 use Rimba\MediaLibrary\Filament\Tables\MediaColumns;
 use Rimba\MediaLibrary\Models\Media;
+use Rimba\MediaLibrary\Services\MediaResolver;
 use Rimba\MediaLibrary\Support\MediaAttributes;
 
 class MediaPicker extends Component implements HasActions, HasSchemas, HasTable
@@ -27,10 +29,16 @@ class MediaPicker extends Component implements HasActions, HasSchemas, HasTable
 
     public string $pickerKey;
 
-    public function mount(string $pickerKey): void
+    /** @var list<string> */
+    #[Locked]
+    public array $allowedKinds = ['image', 'video'];
+
+    public function mount(string $pickerKey, array $allowedKinds = ['image', 'video']): void
     {
         abort_unless(MediaResource::canViewAny(), 403);
         $this->pickerKey = $pickerKey;
+        abort_unless($allowedKinds !== [] && array_diff($allowedKinds, ['image', 'video']) === [], 422);
+        $this->allowedKinds = array_values(array_unique($allowedKinds));
     }
 
     public function select(string $id): void
@@ -38,7 +46,7 @@ class MediaPicker extends Component implements HasActions, HasSchemas, HasTable
         abort_unless(MediaResource::canViewAny(), 403);
 
         $record = MediaResource::getEloquentQuery()->findOrFail($id);
-        abort_unless(MediaResource::canView($record), 403);
+        abort_unless(app(MediaResolver::class)->resolve($id, $this->allowedKinds) !== null, 403);
 
         $this->dispatch('rimba-media-picked',
             pickerKey: $this->pickerKey,
@@ -54,7 +62,12 @@ class MediaPicker extends Component implements HasActions, HasSchemas, HasTable
     {
         // The same column definitions are used by the standalone media resource.
         return $table
-            ->query(MediaResource::getEloquentQuery())
+            ->query(MediaResource::getEloquentQuery()->where(function ($query): void {
+                $query->whereRaw('1 = 0');
+                foreach ($this->allowedKinds as $kind) {
+                    $query->orWhere('mime_type', 'like', $kind.'/%');
+                }
+            }))
             ->columns(MediaColumns::make())
             ->defaultSort('created_at', 'desc')
             ->recordActions([
@@ -67,10 +80,12 @@ class MediaPicker extends Component implements HasActions, HasSchemas, HasTable
                 Action::make('addMedia')
                     ->label('Add new media')
                     ->visible(fn (): bool => MediaResource::canCreate())
-                    ->schema(MediaResource::mediaFormFields())
+                    ->schema(MediaResource::mediaFormFields($this->allowedKinds))
                     ->action(function (array $data): void {
                         abort_unless(MediaResource::canCreate(), 403);
-                        $record = Media::query()->create(MediaAttributes::forNewUpload($data));
+                        $attributes = MediaAttributes::forNewUpload($data);
+                        abort_unless(in_array(strtok($attributes['mime_type'], '/'), $this->allowedKinds, true), 422);
+                        $record = Media::query()->create($attributes);
                         $this->select((string) $record->getKey());
                     }),
             ]);

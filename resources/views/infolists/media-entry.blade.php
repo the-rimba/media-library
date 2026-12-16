@@ -1,7 +1,6 @@
 @php
     $id = $getState();
-    $media = is_string($id) ? \Rimba\MediaLibrary\Filament\Resources\MediaResource::getEloquentQuery()->find($id) : null;
-    $media = ($media && \Rimba\MediaLibrary\Filament\Resources\MediaResource::canView($media)) ? $media : null;
+    $media = app(\Rimba\MediaLibrary\Services\MediaResolver::class)->resolve($id, $getAllowedKinds());
 @endphp
 <x-dynamic-component :component="$getEntryWrapperView()" :entry="$entry">
     @if ($media?->kind === 'image')
